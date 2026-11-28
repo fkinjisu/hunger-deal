@@ -6,5 +6,5 @@
 // The anon/publishable key is PUBLIC by design (your security rules protect
 // the data). NEVER paste the "service_role" or "secret" key here or anywhere
 // in this repository.
-window.SUPABASE_URL = 'https://exkrlxdajggjpgwyhcrg.supabase.co/rest/v1/';
+window.SUPABASE_URL = 'https://exkrlxdajggjpgwyhcrg.supabase.co/';
 window.SUPABASE_ANON_KEY = 'sb_publishable_QUPYRRMVFeIs4vILLxXvDQ_EHbnxXyz';
