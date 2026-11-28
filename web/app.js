@@ -24,15 +24,19 @@ function setMsg(text, kind) {
   el.className = 'msg' + (kind ? ' ' + kind : '');
 }
 
-function friendlyError(error) {
+function friendlyError(error, step) {
+  console.error('[hunger-deal]', step, error);
   const text = (error && error.message ? error.message : '').toLowerCase();
+  if (text.includes('api key') || text.includes('apikey') || text.includes('failed to fetch')) {
+    return 'The app cannot reach Supabase. Check the URL and key in config.js.';
+  }
   if (text.includes('database error') || text.includes('bennett')) {
     return 'Only @bennett.edu.in email addresses can sign up.';
   }
   if (error && (error.status === 429 || text.includes('rate limit') || text.includes('too many'))) {
     return 'Too many attempts. Wait a minute, then try again.';
   }
-  if (text.includes('expired') || text.includes('invalid')) {
+  if (step === 'verify' && (text.includes('expired') || text.includes('invalid'))) {
     return 'That code is wrong or has expired. Check the latest email or send a new code.';
   }
   return error && error.message ? error.message : 'Something went wrong. Try again.';
@@ -85,7 +89,7 @@ $('view-email').addEventListener('submit', async (event) => {
   setBusy(btn, false, 'Send code');
 
   if (error) {
-    setMsg(friendlyError(error), 'error');
+    setMsg(friendlyError(error, 'send'), 'error');
     return;
   }
   pendingEmail = email;
@@ -100,7 +104,7 @@ $('btn-resend').addEventListener('click', async () => {
   if (!pendingEmail) return;
   const error = await sendCode(pendingEmail);
   if (error) {
-    setMsg(friendlyError(error), 'error');
+    setMsg(friendlyError(error, 'send'), 'error');
     return;
   }
   setMsg('New code sent.', 'ok');
@@ -129,7 +133,7 @@ $('view-code').addEventListener('submit', async (event) => {
   setBusy(btn, false, 'Verify and sign in');
 
   if (error) {
-    setMsg(friendlyError(error), 'error');
+    setMsg(friendlyError(error, 'verify'), 'error');
     return;
   }
   // Success: onAuthStateChange below shows the signed-in screen.
