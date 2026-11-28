@@ -2,22 +2,24 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>hunger-deal</title>
   <link rel="stylesheet" href="styles.css">
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
   <script src="config.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="screens.js" defer></script>
 </head>
 <body>
-  <main class="ticket">
+
+  <!-- ============ LOGIN ============ -->
+  <main class="ticket" id="auth-card">
     <header class="stub">
       <h1>hunger-deal</h1>
       <p>Share the meal you won't use.</p>
     </header>
 
     <section class="body">
-      <!-- Step 1: email -->
       <form id="view-email" class="view" novalidate>
         <h2>Sign in</h2>
         <p class="hint">Use your Bennett email. We'll send you a one-time code.</p>
@@ -27,7 +29,6 @@
         <button type="submit" id="btn-send">Send code</button>
       </form>
 
-      <!-- Step 2: code -->
       <form id="view-code" class="view" novalidate hidden>
         <h2>Enter your code</h2>
         <p class="hint">We sent a code to <strong id="sent-to"></strong>. Check your spam folder if it doesn't arrive.</p>
@@ -41,16 +42,65 @@
         </div>
       </form>
 
-      <!-- Step 3: signed in (placeholder until the next milestones) -->
-      <div id="view-home" class="view" hidden>
-        <h2>You're signed in</h2>
-        <p class="hint">Signed in as <strong id="who"></strong>.</p>
-        <p class="hint">Meal requests and chat will appear here in the next steps.</p>
-        <button type="button" id="btn-signout">Sign out</button>
-      </div>
-
       <p id="msg" class="msg" role="status" aria-live="polite"></p>
     </section>
   </main>
+
+  <!-- ============ APP (after sign-in) ============ -->
+  <div id="app" hidden>
+    <header class="app-top">
+      <h1>hunger-deal</h1>
+      <div class="who">
+        <span id="app-who"></span>
+        <button type="button" class="link" id="btn-signout">Sign out</button>
+      </div>
+    </header>
+
+    <p id="app-msg" class="msg" role="status" aria-live="polite"></p>
+
+    <!-- Buyer -->
+    <section id="tab-request" class="tab">
+      <h2>Request a meal token</h2>
+      <p class="hint">Requests are for today only and close at the meal's cutoff time. You and the seller agree the final price.</p>
+      <form id="req-form" novalidate>
+        <label for="req-meal">Meal</label>
+        <select id="req-meal"></select>
+
+        <label for="req-price">Your offer (₹)</label>
+        <input id="req-price" type="number" inputmode="numeric" min="0" max="2000" step="1" placeholder="e.g. 60">
+
+        <label for="req-note">Note for the seller (optional)</label>
+        <input id="req-note" type="text" maxlength="200" placeholder="e.g. I'll be at the mess by 1 PM">
+
+        <button type="submit" id="req-submit">Request token</button>
+      </form>
+
+      <h3>My requests today</h3>
+      <div id="req-list"></div>
+    </section>
+
+    <!-- Seller -->
+    <section id="tab-sell" class="tab" hidden>
+      <h2>Sell a meal token</h2>
+      <p class="hint">Choose the meals you're willing to sell. Switch a meal off for today if you changed your mind.</p>
+      <div id="sell-prefs"></div>
+
+      <h3>Open requests</h3>
+      <div id="open-list"></div>
+    </section>
+
+    <!-- Deals -->
+    <section id="tab-deals" class="tab" hidden>
+      <h2>My deals</h2>
+      <div id="deal-list"></div>
+    </section>
+
+    <nav class="tabbar" aria-label="Main">
+      <button type="button" data-tab="request" aria-current="page">Request</button>
+      <button type="button" data-tab="sell">Sell</button>
+      <button type="button" data-tab="deals">Deals</button>
+    </nav>
+  </div>
+
 </body>
 </html>
