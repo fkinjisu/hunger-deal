@@ -1,4 +1,4 @@
-// hunger-deal | app.js  (milestone 3: Bennett email OTP login)
+// hunger-deal | app.js  (Bennett email OTP login + switching between login and the app)
 
 const sb = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_ANON_KEY, {
   auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
@@ -8,12 +8,25 @@ const BENNETT_EMAIL = /^[^@\s]+@bennett\.edu\.in$/;
 const RESEND_SECONDS = 60;
 
 const $ = (id) => document.getElementById(id);
-const views = { email: $('view-email'), code: $('view-code'), home: $('view-home') };
+const views = { email: $('view-email'), code: $('view-code') };
 let pendingEmail = '';
 let resendTimer = null;
 
-// ---------- small helpers ----------
+// ---------- screen switching ----------
+function showAuth() {
+  $('auth-card').hidden = false;
+  $('app').hidden = true;
+  document.body.classList.remove('app-mode');
+}
+
+function showApp() {
+  $('auth-card').hidden = true;
+  $('app').hidden = false;
+  document.body.classList.add('app-mode');
+}
+
 function show(name) {
+  showAuth();
   Object.entries(views).forEach(([key, el]) => { el.hidden = key !== name; });
   setMsg('');
 }
@@ -136,20 +149,14 @@ $('view-code').addEventListener('submit', async (event) => {
     setMsg(friendlyError(error, 'verify'), 'error');
     return;
   }
-  // Success: onAuthStateChange below shows the signed-in screen.
+  // Success: onAuthStateChange below opens the app.
 });
 
-// ---------- signed-in state ----------
-async function showSignedIn(user) {
+// ---------- signed in / signed out ----------
+function showSignedIn(user) {
   clearInterval(resendTimer);
-  // Reads the profile row created automatically at sign-up. This also
-  // proves the database rules are letting you read your own data.
-  const { data, error } = await sb.from('profiles').select('email, name').eq('id', user.id).single();
-  $('who').textContent = data && data.email ? data.email : user.email;
-  show('home');
-  if (error) {
-    setMsg('Signed in, but your profile could not be loaded. Tell the developer.', 'error');
-  }
+  showApp();
+  window.Screens.start(sb, user);
 }
 
 $('btn-signout').addEventListener('click', async () => {
@@ -157,11 +164,15 @@ $('btn-signout').addEventListener('click', async () => {
 });
 
 sb.auth.onAuthStateChange((event, session) => {
-  if (session && session.user) {
-    showSignedIn(session.user);
-  } else if (event === 'SIGNED_OUT') {
-    show('email');
-  }
+  // setTimeout avoids calling Supabase from inside its own callback.
+  setTimeout(() => {
+    if (session && session.user) {
+      showSignedIn(session.user);
+    } else if (event === 'SIGNED_OUT') {
+      window.Screens.stop();
+      show('email');
+    }
+  }, 0);
 });
 
 // Page load: stay signed in if a session already exists.
