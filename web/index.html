@@ -1,1 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>hunger-deal</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
+  <script src="config.js" defer></script>
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <main class="ticket">
+    <header class="stub">
+      <h1>hunger-deal</h1>
+      <p>Share the meal you won't use.</p>
+    </header>
 
+    <section class="body">
+      <!-- Step 1: email -->
+      <form id="view-email" class="view" novalidate>
+        <h2>Sign in</h2>
+        <p class="hint">Use your Bennett email. We'll send you a one-time code.</p>
+        <label for="email">Bennett email</label>
+        <input id="email" type="email" inputmode="email" autocomplete="email"
+               placeholder="yourid@bennett.edu.in" required>
+        <button type="submit" id="btn-send">Send code</button>
+      </form>
+
+      <!-- Step 2: code -->
+      <form id="view-code" class="view" novalidate hidden>
+        <h2>Enter your code</h2>
+        <p class="hint">We sent a code to <strong id="sent-to"></strong>. Check your spam folder if it doesn't arrive.</p>
+        <label for="code">Code from the email</label>
+        <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code"
+               maxlength="10" placeholder="Enter code" required>
+        <button type="submit" id="btn-verify">Verify and sign in</button>
+        <div class="row">
+          <button type="button" class="link" id="btn-resend">Resend code</button>
+          <button type="button" class="link" id="btn-change">Use a different email</button>
+        </div>
+      </form>
+
+      <!-- Step 3: signed in (placeholder until the next milestones) -->
+      <div id="view-home" class="view" hidden>
+        <h2>You're signed in</h2>
+        <p class="hint">Signed in as <strong id="who"></strong>.</p>
+        <p class="hint">Meal requests and chat will appear here in the next steps.</p>
+        <button type="button" id="btn-signout">Sign out</button>
+      </div>
+
+      <p id="msg" class="msg" role="status" aria-live="polite"></p>
+    </section>
+  </main>
+</body>
+</html>
