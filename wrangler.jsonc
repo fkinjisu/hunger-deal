@@ -1,0 +1,7 @@
+{
+  "name": "hunger-deal",
+  "compatibility_date": "2026-11-28",
+  "assets": {
+    "directory": "./web"
+  }
+}
