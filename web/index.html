@@ -95,11 +95,34 @@
       <div id="deal-list"></div>
     </section>
 
+    <!-- Chat (opened from Deals) -->
+    <section id="tab-chat" class="tab" hidden>
+      <button type="button" class="link" id="chat-back">&larr; Back to deals</button>
+      <h2 id="chat-title" class="chat-title"></h2>
+      <p class="hint" id="chat-sub"></p>
+      <p class="hint" id="chat-hint"></p>
+
+      <div id="chat-list" class="chat-list" aria-live="polite"></div>
+
+      <form id="chat-form" class="chat-form" novalidate>
+        <button type="button" class="btn" id="chat-attach" aria-label="Attach an image">Image</button>
+        <input type="file" id="chat-file" accept="image/jpeg,image/png,image/webp" hidden>
+        <input id="chat-input" type="text" maxlength="1000" placeholder="Type a message" autocomplete="off">
+        <button type="submit" id="chat-send">Send</button>
+      </form>
+      <p class="hint small">Only text and images (JPEG, PNG, WebP) can be sent. Chats are kept for at least 7 days after a deal closes so admins can review any problem.</p>
+    </section>
+
     <nav class="tabbar" aria-label="Main">
       <button type="button" data-tab="request" aria-current="page">Request</button>
       <button type="button" data-tab="sell">Sell</button>
       <button type="button" data-tab="deals">Deals</button>
     </nav>
+
+    <div id="lightbox" class="lightbox" role="dialog" aria-label="Image preview" hidden>
+      <img id="lightbox-img" alt="Shared image">
+      <p>Tap anywhere to close</p>
+    </div>
   </div>
 
 </body>

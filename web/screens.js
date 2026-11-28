@@ -37,6 +37,7 @@
   let channel = null;
   let tickTimer = null;
   let debounceTimer = null;
+  let chat = null;       // the open chat, if any
 
   // ---------- small helpers ----------
   function el(tag, props = {}, ...kids) {
@@ -97,10 +98,12 @@
 
   // ---------- tabs ----------
   function showTab(name) {
+    if (name !== 'chat') leaveChat();
     tab = name;
-    ['request', 'sell', 'deals'].forEach((t) => { $('tab-' + t).hidden = t !== name; });
+    ['request', 'sell', 'deals', 'chat'].forEach((t) => { $('tab-' + t).hidden = t !== name; });
+    const highlighted = name === 'chat' ? 'deals' : name;
     document.querySelectorAll('.tabbar button').forEach((button) => {
-      if (button.dataset.tab === name) button.setAttribute('aria-current', 'page');
+      if (button.dataset.tab === highlighted) button.setAttribute('aria-current', 'page');
       else button.removeAttribute('aria-current');
     });
     say('');
@@ -111,6 +114,7 @@
     if (!started) return;
     if (tab === 'request') loadMyRequests();
     else if (tab === 'sell') loadSell();
+    else if (tab === 'chat') loadMessages();
     else loadDeals();
   }
 
@@ -296,7 +300,7 @@
       loadSell();   // the list may be out of date (someone else was faster)
       return;
     }
-    say('You accepted this request. Chat arrives in the next update; for now the buyer\'s email is in Deals.', 'ok');
+    say('You accepted this request. Open the chat in Deals to talk to the buyer.', 'ok');
     showTab('deals');
   }
 
@@ -335,10 +339,16 @@
     const live = m.status === 'active' || m.status === 'pending_confirmation';
     const iConfirmed = confirmed.has(m.id + ':' + uid);
 
-    const actions = [];
+    const otherEmail = emails[otherId] || 'another student';
+    const actions = [
+      el('button', {
+        type: 'button', class: live ? 'btn primary' : 'btn', text: live ? 'Open chat' : 'View chat',
+        onclick: () => openChat(m, otherEmail, isBuyer),
+      }),
+    ];
     if (live) {
       actions.push(el('button', {
-        type: 'button', class: 'btn primary',
+        type: 'button', class: 'btn',
         text: iConfirmed ? 'Waiting for the other person' : 'Mark as completed',
         disabled: iConfirmed,
         onclick: (e) => completeDeal(e.currentTarget, m.id),
@@ -360,10 +370,9 @@
     return el('div', { class: 'card' },
       el('h4', {}, `${isBuyer ? 'Buying' : 'Selling'} · ${MEAL_LABEL[r.meal]} · ₹${r.initial_price}`,
         badge(m.status, DEAL_STATUS[m.status] || m.status)),
-      el('p', { text: 'With ' + (emails[otherId] || 'another student') }),
+      el('p', { text: 'With ' + otherEmail }),
       r.note ? el('p', { text: r.note }) : null,
-      live ? el('p', { text: 'Chat is coming in the next update. Agree the price and hand over the token with the person above.' }) : null,
-      actions.length ? el('div', { class: 'actions' }, ...actions) : null,
+      el('div', { class: 'actions' }, ...actions),
     );
   }
 
@@ -384,6 +393,195 @@
     loadDeals();
   }
 
+  // ---------- chat ----------
+  const IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
+  function openChat(m, otherEmail, isBuyer) {
+    leaveChat();
+    const live = m.status === 'active' || m.status === 'pending_confirmation';
+    chat = { matchId: m.id, live, urls: {}, key: '', channel: null, timer: null };
+
+    $('chat-title').textContent = otherEmail;
+    $('chat-sub').textContent = `${isBuyer ? 'Buying' : 'Selling'} · ${MEAL_LABEL[m.requests.meal]} · ₹${m.requests.initial_price}`;
+    $('chat-hint').textContent = !live
+      ? 'This deal is closed. You can read the chat but not send messages.'
+      : isBuyer
+        ? 'The seller will send the meal QR here. Tap the image to show it full screen at the mess.'
+        : 'Send the meal QR here as an image. It is unique to the meal and the day.';
+    $('chat-form').hidden = !live;
+    $('chat-list').replaceChildren();
+
+    showTab('chat');   // also loads the messages
+
+    chat.channel = sb.channel('chat-' + m.id)
+      .on('postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'messages', filter: 'match_id=eq.' + m.id },
+        () => loadMessages())
+      .subscribe();
+    chat.timer = setInterval(loadMessages, 8000);   // safety net if live updates drop
+  }
+
+  function leaveChat() {
+    if (!chat) return;
+    clearInterval(chat.timer);
+    if (chat.channel && sb) sb.removeChannel(chat.channel);
+    chat = null;
+  }
+
+  async function loadMessages() {
+    if (!chat) return;
+    const matchId = chat.matchId;
+    const { data, error } = await sb.from('messages')
+      .select('id, sender_id, type, body, image_path, created_at')
+      .eq('match_id', matchId)
+      .order('created_at', { ascending: true });
+    if (!chat || chat.matchId !== matchId) return;   // user left meanwhile
+    if (error) { fail(error); return; }
+    await attachImageUrls(data);
+    if (!chat || chat.matchId !== matchId) return;
+    renderMessages(data);
+  }
+
+  // Images live in a private bucket; each one needs a short-lived signed link.
+  async function attachImageUrls(messages) {
+    const now = Date.now();
+    const need = messages
+      .filter((m) => m.type === 'image' && m.image_path)
+      .map((m) => m.image_path)
+      .filter((path) => !chat.urls[path] || now - chat.urls[path].at > 45 * 60 * 1000);
+    if (!need.length) return;
+    const { data, error } = await sb.storage.from('chat-images').createSignedUrls(need, 3600);
+    if (error) { console.error('[hunger-deal]', error); return; }
+    (data || []).forEach((row) => {
+      if (row.signedUrl) chat.urls[row.path] = { url: row.signedUrl, at: now };
+    });
+  }
+
+  function renderMessages(messages) {
+    const key = messages.map((m) => m.id + (m.type === 'image'
+      ? ':' + (chat.urls[m.image_path] ? chat.urls[m.image_path].at : 'x') : '')).join(',');
+    if (key === chat.key) return;          // nothing changed
+    const firstRender = chat.key === '';
+    chat.key = key;
+
+    const list = $('chat-list');
+    const nearBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
+
+    if (!messages.length) {
+      list.replaceChildren(el('p', { class: 'chat-empty', text: 'No messages yet. Say hello.' }));
+      return;
+    }
+
+    list.replaceChildren(...messages.map((m) => {
+      const mine = m.sender_id === uid;
+      const time = new Date(m.created_at).toLocaleTimeString('en-IN',
+        { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+      let content;
+      if (m.type === 'image') {
+        const link = chat.urls[m.image_path];
+        content = link
+          ? el('img', { src: link.url, alt: 'Shared image', loading: 'lazy',
+              onclick: () => openLightbox(link.url) })
+          : el('p', { text: 'Image not available (it may have been deleted).' });
+      } else {
+        content = el('p', { text: m.body });
+      }
+      return el('div', { class: 'bubble ' + (mine ? 'me' : 'them') }, content, el('time', { text: time }));
+    }));
+
+    if (firstRender || nearBottom) list.scrollTop = list.scrollHeight;
+  }
+
+  function chatFail(error) {
+    console.error('[hunger-deal]', error);
+    const text = (error && error.message ? error.message : '').toLowerCase();
+    if (text.includes('row-level security') || text.includes('violates')) {
+      say('This chat is closed, so new messages cannot be sent.', 'error');
+    } else {
+      say((error && error.message) || 'Could not send. Try again.', 'error');
+    }
+  }
+
+  async function sendText(event) {
+    event.preventDefault();
+    if (!chat || !chat.live) return;
+    const input = $('chat-input');
+    const body = input.value.trim();
+    if (!body) return;
+    input.disabled = true;
+    const { error } = await sb.from('messages')
+      .insert({ match_id: chat.matchId, sender_id: uid, type: 'text', body });
+    input.disabled = false;
+    if (error) { chatFail(error); return; }
+    input.value = '';
+    input.focus();
+    loadMessages();
+  }
+
+  // Re-draws the picture as a JPEG. This shrinks it and also drops hidden
+  // data such as the phone's location that photos can carry.
+  function compressImage(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, w, h);
+        ctx.drawImage(img, 0, 0, w, h);
+        canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Could not process that image.'))),
+          'image/jpeg', 0.9);
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('That file is not a readable image.')); };
+      img.src = url;
+    });
+  }
+
+  async function sendImage(file) {
+    if (!chat || !chat.live || !file) return;
+    if (!IMAGE_TYPES.includes(file.type)) {
+      say('Only JPEG, PNG or WebP images can be sent.', 'error');
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      say('That image is too large. Choose a smaller one.', 'error');
+      return;
+    }
+    const matchId = chat.matchId;
+    say('Sending image...');
+    try {
+      const blob = await compressImage(file);
+      if (blob.size > 4.5 * 1024 * 1024) throw new Error('That image is still too large. Choose a smaller one.');
+      const name = (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2);
+      const path = `${matchId}/${name}.jpg`;
+      const up = await sb.storage.from('chat-images').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+      if (up.error) throw up.error;
+      const ins = await sb.from('messages').insert({ match_id: matchId, sender_id: uid, type: 'image', image_path: path });
+      if (ins.error) throw ins.error;
+      say('Image sent.', 'ok');
+      loadMessages();
+    } catch (error) {
+      chatFail(error);
+    }
+  }
+
+  function openLightbox(url) {
+    $('lightbox-img').src = url;
+    $('lightbox').hidden = false;
+  }
+
+  function closeLightbox() {
+    $('lightbox').hidden = true;
+    $('lightbox-img').removeAttribute('src');
+  }
+
   // ---------- start / stop ----------
   function bindOnce() {
     if (bound) return;
@@ -392,6 +590,16 @@
       button.addEventListener('click', () => showTab(button.dataset.tab));
     });
     $('req-form').addEventListener('submit', submitRequest);
+    $('chat-form').addEventListener('submit', sendText);
+    $('chat-back').addEventListener('click', () => showTab('deals'));
+    $('chat-attach').addEventListener('click', () => $('chat-file').click());
+    $('chat-file').addEventListener('change', (event) => {
+      const file = event.target.files && event.target.files[0];
+      event.target.value = '';          // lets the same photo be chosen again
+      sendImage(file);
+    });
+    $('lightbox').addEventListener('click', closeLightbox);
+    document.addEventListener('keydown', (event) => { if (event.key === 'Escape') closeLightbox(); });
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   }
 
@@ -418,13 +626,14 @@
   }
 
   function stop() {
+    leaveChat();
     started = false;
     uid = null;
     clearInterval(tickTimer);
     clearTimeout(debounceTimer);
     if (channel && sb) sb.removeChannel(channel);
     channel = null;
-    ['req-list', 'open-list', 'deal-list', 'sell-prefs'].forEach((id) => $(id).replaceChildren());
+    ['req-list', 'open-list', 'deal-list', 'sell-prefs', 'chat-list'].forEach((id) => $(id).replaceChildren());
     say('');
   }
 
