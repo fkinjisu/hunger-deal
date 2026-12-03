@@ -4,11 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>hunger-deal</title>
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/login.css">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/chat.css">
+
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" defer></script>
   <script src="config.js" defer></script>
-  <script src="app.js" defer></script>
-  <script src="screens.js" defer></script>
+  <!-- order matters: shared code first, then one file per feature, login last -->
+  <script src="js/core.js" defer></script>
+  <script src="js/request.js" defer></script>
+  <script src="js/sell.js" defer></script>
+  <script src="js/deals.js" defer></script>
+  <script src="js/chat.js" defer></script>
+  <script src="js/main.js" defer></script>
+  <script src="js/auth.js" defer></script>
 </head>
 <body>
 
